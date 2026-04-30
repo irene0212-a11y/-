@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>進化版文字冒險：深淵探索</title>
+    <style>
+        body {
+            background-color: #0f172a;
+            color: #e2e8f0;
+            font-family: '微軟正黑體', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+        }
+        #game-container {
+            background-color: #1e293b;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+            max-width: 600px;
+            width: 90%;
+            border: 1px solid #334155;
+        }
+        /* 狀態列 UI 設計 */
+        #status-bar {
+            display: flex;
+            justify-content: space-between;
+            background-color: #0f172a;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            border: 1px solid #475569;
+        }
+        .status-item {
+            font-weight: bold;
+        }
+        .hp-text { color: #ef4444; }
+        .inv-text { color: #eab308; }
+        
+        #story-text {
+            font-size: 18px;
+            line-height: 1.6;
+            margin-bottom: 30px;
+            min-height: 150px;
+            white-space: pre-wrap;
+        }
+        #choices-container {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .btn {
+            background-color: #3b82f6;
+            color: white;
+            border: none;
+            padding: 15px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            text-align: left;
+            transition: all 0.2s;
+            border-left: 4px solid #2563eb;
+        }
+        .btn:hover {
+            background-color: #2563eb;
+            transform: translateX(5px); /* 滑鼠懸停時微微向右移 */
+        }
+        .btn:active {
+            transform: scale(0.98);
+        }
+        .btn.danger { background-color: #ef4444; border-color: #dc2626; text-align: center; }
+        .btn.danger:hover { background-color: #dc2626; }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <div id="status-bar">
+            <div class="status-item hp-text">❤️ 生命值: <span id="hp-display">100</span>/100</div>
+            <div class="status-item inv-text">🎒 背包: <span id="inv-display">無</span></div>
+        </div>
+
+        <div id="story-text">載入深淵中...</div>
+        <div id="choices-container"></div>
+    </div>
+
+    <script>
+        // 1. 遊戲核心狀態 (玩家數據)
+        let gameState = {
+            hp: 100,
+            inventory: []
+        };
+
+        // 取得 UI 元素
+        const hpDisplay = document.getElementById('hp-display');
+        const invDisplay = document.getElementById('inv-display');
+        const storyTextElement = document.getElementById('story-text');
+        const choicesContainer = document.getElementById('choices-container');
+
+        // 更新畫面上的狀態列
+        function updateUI() {
+            hpDisplay.innerText = gameState.hp;
+            invDisplay.innerText = gameState.inventory.length > 0 ? gameState.inventory.join('、') : '空空如也';
+            
+            // 如果血量低於等於0，強制跳轉到死亡結局
+            if (gameState.hp <= 0) {
+                showNode('game_over');
+            }
+        }
+
+        // 2. 進階版劇本資料庫
+        // 加入了 action (獲得道具、扣血) 與 requiredItem (需要特定道具才顯示選項)
+        const storyNodes = {
+            start: {
+                text: "你站在一座陰森的古堡大門前。冷風刺骨，你的直覺告訴你這裡極度危險。\n大門微開，左側有一條通往花園的泥濘小徑。",
+                choices: [
+                    { text: "推開大門進入古堡", target: "hall" },
+                    { text: "往左走向荒廢花園", target: "garden" }
+                ]
+            },
+            garden: {
+                text: "花園裡長滿了枯萎的荊棘。你在一個破碎的噴泉旁，發現了一把閃閃發光的【銀鑰匙】。",
+                action: () => {
+                    if (!gameState.inventory.includes("銀鑰匙")) {
+                        gameState.inventory.push("銀鑰匙");
+                    }
+                },
+                choices: [
+                    { text: "回到古堡大門", target: "start" }
+                ]
+            },
+            hall: {
+                text: "古堡大廳一片漆黑，空氣中瀰漫著血腥味。前方有一扇巨大的鐵門，但似乎鎖上了。右側有一間半開的守衛室。",
+                choices: [
+                    // 條件選項：只有背包裡有"銀鑰匙"，這個選項才會出現
+                    { text: "使用【銀鑰匙】打開鐵門", target: "boss_room", requiredItem: "銀鑰匙" },
+                    { text: "進入守衛室探索", target: "guard_room" },
+                    { text: "退回外面", target: "start" }
+                ]
+            },
+            guard_room: {
+                text: "你一進入守衛室，一隻潛伏的食屍鬼突然撲向你！你奮力掙脫，但受了傷。\n（失去 40 點生命值）",
+                action: () => { gameState.hp -= 40; },
+                choices: [
+                    { text: "忍痛逃回大廳", target: "hall" }
+                ]
+            },
+            boss_room: {
+                text: "你用銀鑰匙轉動了鎖孔，鐵門發出沉重的摩擦聲。映入眼簾的是堆積如山的財寶，以及沉睡在上面的巨龍。\n你輕手輕腳地裝滿了口袋，悄悄離開了古堡。\n\n【結局：富甲一方的盜賊】",
+                choices: [
+                    { text: "再玩一次", target: "reset" }
+                ]
+            },
+            game_over: {
+                text: "你的視線逐漸模糊，鮮血染紅了地板。你倒在了這座無名的古堡中...\n\n【結局：死亡】",
+                choices: [
+                    { text: "重新挑戰", target: "reset" }
+                ]
+            },
+            reset: {
+                // 這個節點專門用來重置遊戲狀態
+                action: () => {
+                    gameState.hp = 100;
+                    gameState.inventory = [];
+                },
+                text: "時光倒流...",
+                choices: [
+                    { text: "醒來", target: "start" }
+                ]
+            }
+        };
+
+        // 3. 核心邏輯：渲染節點
+        function showNode(nodeId) {
+            const node = storyNodes[nodeId];
+            
+            // 執行這個節點特有的事件 (例如扣血、給道具)
+            if (node.action) {
+                node.action();
+            }
+            
+            // 更新狀態列
+            updateUI();
+
+            // 如果執行事件後血量歸零，updateUI 會觸發 game_over，這裡就中止渲染避免衝突
+            if (gameState.hp <= 0 && nodeId !== 'game_over') return;
+
+            storyTextElement.innerText = node.text;
+            choicesContainer.innerHTML = '';
+            
+            node.choices.forEach(choice => {
+                // 檢查是否需要特定道具。如果需要，且玩家沒有，就跳過這個選項不顯示
+                if (choice.requiredItem && !gameState.inventory.includes(choice.requiredItem)) {
+                    return; // 結束這次迴圈，不產生按鈕
+                }
+
+                const button = document.createElement('button');
+                button.innerText = choice.text;
+                button.classList.add('btn');
+                
+                // 如果是重新開始按鈕，給它紅色的樣式
+                if (choice.target === 'reset') {
+                    button.classList.add('danger');
+                }
+                
+                button.addEventListener('click', () => showNode(choice.target));
+                choicesContainer.appendChild(button);
+            });
+        }
+
+        // 遊戲啟動！
+        showNode('start');
+    </script>
+</body>
+</html>
